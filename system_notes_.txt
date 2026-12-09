@@ -1,0 +1,334 @@
+﻿================================================================================
+README: POLYETHYLENE (PE) LAMMPS MOLECULAR-DYNAMICS SIMULATION WORKFLOW
+================================================================================
+
+1. OVERVIEW
+--------------------------------------------------------------------------------
+This LAMMPS input script simulates a united-atom polyethylene (PE) system using
+GROMOS Forcefield alkane parameters in a box ~75 A.
+
+The workflow performs:
+
+1. Energy minimisation
+2. Thermal equilibration at 500 K
+3. NPT equilibration at 500 K
+4. Cooling from 500 K to 100 K
+5. Re-equilibration at 300 K
+6. Extended equilibration at 300 K
+7. Production at 300 K
+8. Uniaxial tensile deformation along the x direction
+
+The script is designed for a PE system supplied in the LAMMPS data file
+"config.data". It assumes that all polymer atoms use atom type 1
+> Penetrants can be considered and set to atom type 2.
+
+The input script is:
+
+    PE_input.in (remove any .txt suffix if present)
+
+The initial structure file is located in the folder named:
+
+    config.data
+
+This input data file can be exchanged depending on the system name investigated.
+ 
+
+
+2. REQUIREMENTS
+--------------------------------------------------------------------------------
+To run this simulation, the following are required:
+
+- LAMMPS with XTC dump support.
+- The input structure file "config.data".
+- The input script "PE_input.in".
+- Sufficient CPU cores or MPI processes for the chosen system size.
+
+Example run command:
+
+    mpirun -np 2 lmp -in PE_input.in
+
+For a different number of cores:
+
+    mpirun -np 4 lmp -in PE_input.in
+
+
+3. REQUIRED INPUT FILE
+--------------------------------------------------------------------------------
+The script reads the initial system from:
+
+    "config.data"
+
+Therefore, "config.data" must be present in the same directory as
+"PE_input.in".
+
+The data file must at minimum contain:
+
+- Atom coordinates.
+- Atom types.
+- Molecule IDs.
+- Bond definitions.
+- Angle definitions.
+- Dihedral definitions.
+
+The script assumes that all polymer atoms use atom type 1.
+
+The polymer group is defined as:
+
+    group POLYMER1 type 1
+	
+If adding different polymers these group can be named accordingly:
+     
+	 group POLYMERX type X 
+	 
+where X is a new original number matching the atom type for ease of visibility.
+
+ The pentrant group can be defined similarly for isolated calculations depending on the atom type when included in data file as:
+
+    group PENETRANT type 2
+
+All MSD and RDF calculations are performed for these groups individually. This allows the mobility, local structure, and
+polymer-penetrant interactions of each component to be analysed independently.
+
+
+4. FORCE FIELD
+--------------------------------------------------------------------------------
+The simulations use a united-atom representation of polyethylene.
+
+Each PE repeat unit is represented by one united-atom CH2 site.
+
+The non-bonded interaction is a Lennard-Jones 12-6 potential with a
+14.0 A cutoff, corresponding to 1.4 nm.
+
+The polymer force-field parameters used in the script are:
+
+--------------------------------------------------------------------------------
+Interaction       Style                 Parameters
+--------------------------------------------------------------------------------
+Non-bonded        Lennard-Jones 12-6    epsilon = 0.0929 kcal/mol;  sigma   = 4.070381293353582564 A;  cutoff  = 14.0 A
+
+Bond              Harmonic              k  = 400.0342973231357746;  r0 = 1.530 A
+
+Angle             Harmonic              k      = 55.11390518798809524;   theta0 = 111.0 degrees
+
+Dihedral          Periodic/harmonic     k            = 1.414913957934990307;  multiplicity = 3
+--------------------------------------------------------------------------------
+
+The neighbour-list settings are:
+
+    neighbor 0.4 bin
+    neigh_modify every 10 one 10000
+
+
+5. SIMULATION WORKFLOW
+--------------------------------------------------------------------------------
+The script performs the following stages in order.
+
+--------------------------------------------------------------------------------
+Stage 1: Energy minimisation
+--------------------------------------------------------------------------------
+
+The initial structure is minimised using steepest descent.
+
+    min_style sd
+    minimize 1.0e-5 1.0e-7 100 1000
+
+This removes high-energy overlaps or unrealistic contacts in the starting
+configuration.
+
+--------------------------------------------------------------------------------
+Stage 2: Thermal equilibration at 500 K
+--------------------------------------------------------------------------------
+
+The system is initialised at 500 K and equilibrated using Langevin dynamics.
+With dt = 0.5 fs, this stage lasts 5 ps.
+The Langevin damping parameter is 10 fs.
+
+--------------------------------------------------------------------------------
+Stage 3: NPT equilibration at 500 K
+--------------------------------------------------------------------------------
+
+The system is equilibrated in the NPT ensemble at 500 K.
+This stage lasts 2.5 ns.
+The Nosé-Hoover thermostat and barostat use:
+- Temperature damping parameter: 50 fs
+- Pressure damping parameter: 1000 fs
+- Drag parameter: 2.0
+
+--------------------------------------------------------------------------------
+Stage 4: Cooling to 100 K
+--------------------------------------------------------------------------------
+
+The system is cooled from 500 K to 100 K in the NPT ensemble.
+With dt = 0.5 fs, this stage lasts 5 ns.
+
+--------------------------------------------------------------------------------
+Stage 5: Re-equilibration at 300 K
+--------------------------------------------------------------------------------
+
+The system is equilibrated at 300 K in the NPT ensemble.
+This stage lasts 5 ns.
+
+--------------------------------------------------------------------------------
+Stage 6: Extended equilibration at 300 K
+--------------------------------------------------------------------------------
+
+The system undergoes a longer NPT equilibration at 300 K.
+This stage lasts 20 ns.
+
+--------------------------------------------------------------------------------
+Stage 7: Production at 300 K
+--------------------------------------------------------------------------------
+
+A 15 ns production simulation is performed in the NPT ensemble at 300 K.
+
+This stage lasts 15 ns.
+
+--------------------------------------------------------------------------------
+Stage 8: Uniaxial tensile deformation
+--------------------------------------------------------------------------------
+
+After production, the system is deformed along the x direction.
+
+    fix 1 all npt temp 300 300 100 y 0 0 1000 z 0 0 1000 drag 2
+    fix 2 all deform 1 x erate 1e-5 units box remap x
+    timestep 0.25
+    run 1000000
+
+The deformation conditions are:
+
+- Temperature: 300 K
+- x-direction engineering strain rate: 1e-5 ps^-1
+- y and z dimensions: coupled to zero pressure
+- Timestep: 0.25 fs
+
+
+The final box length is therefore:
+
+    L_x = 1.0025 L_x,0
+
+The y and z dimensions are maintained at zero pressure, corresponding to
+uniaxial tensile deformation under lateral stress-free conditions.
+
+The deformation is applied using:
+
+    fix 2 all deform 1 x erate 1e-5 units box remap x
+
+The option "remap x" remaps atomic coordinates into the deforming simulation
+box.
+
+
+6. OUTPUT FILES
+--------------------------------------------------------------------------------
+The script produces the following main output files.
+
+--------------------------------------------------------------------------------
+File                                        Contents
+--------------------------------------------------------------------------------
+log.PE_system.txt                           LAMMPS log file
+
+
+xtc_0.xtc                                   NPT equilibration trajectory at 500 K
+
+
+xtc_1.xtc                                   Cooling trajectory
+
+
+xtc_2.xtc                                   300 K re-equilibration trajectory
+
+
+xtc_3.xtc                                   Extended 300 K equilibration trajectory
+
+
+xtc_4.xtc                                   Production trajectory
+
+
+dump.lammps1, dump.lammps2                  Unwrapped coordinates during extended equilibration and production
+
+
+PE_C100_1.msd                               MSD during cooling stage
+
+
+PE_C100_2.msd                               MSD during 300 K re-equilibration stage
+
+
+PE_C100_3.msd                               MSD during extended 300 K equilibration stage
+
+
+PE_4.msd                                    MSD during production stage
+
+
+rdfPE_1.txt                                 RDF during cooling stage
+
+
+rdfPE_2.txt                                 RDF during 300 K re-equilibration stage
+
+
+rdfPE_3.txt                                 RDF during extended 300 K equilibration stage
+
+
+rdfPE_4.txt                                 RDF during production stage
+
+
+PE_system0.def1.txt                         Strain, stress-tensor components,  density, and temperature during deformation
+
+
+PE_system0.def2.txt                         Strain and potential-energy components during deformation
+
+
+PE_Stretch_1e_5.def3.txt                    Strain and x-direction stress during deformation
+
+
+dump.lammpstrj                              Polymer coordinates and velocities during deformation
+
+
+DUMP_PE_C1000_system_Stretch_300K.xtc       Deformation trajectory
+
+
+DUMP_PE_C1000_system_Stretch_300K.xyz       Deformation coordinates in XYZ format
+
+--------------------------------------------------------------------------------
+
+
+7. RESTART FILES
+--------------------------------------------------------------------------------
+The script writes restart files after major stages:
+
+    restart.PE_system.systemEquil
+    restart.PE_system.system0
+    restart.PE_system.system1
+    restart.PE_system.system3
+    restart.PE_system.system4
+    restart.PE_system.production
+    restart.PE_system.stretch
+
+These files can be used to restart the simulation from a particular stage.
+
+
+8. ANALYSES INCLUDED
+--------------------------------------------------------------------------------
+The script calculates:
+
+- Temperature
+- Pressure and stress-tensor components
+- Potential-energy components
+- Box dimensions
+- Density
+- Mean-squared displacement (MSD)
+- Radial distribution function (RDF) (note: Where columns are: radial distance, radial distribution fuction and coordination number respectively)
+
+
+9. IMPORTANT NOTES
+--------------------------------------------------------------------------------
+
+1. Place selected file from "config.data" and "PE_input.in" in the same directory. Make sure the correct name is included in input file.
+
+2. Check that the data file contains one atom type and the required bonds,
+   angles, and dihedrals.
+
+3. Monitor temperature, pressure, density, and box dimensions during
+   equilibration.
+   
+6. For further LAMMPS details seek: https://docs.lammps.org/Manual.html
+
+
+================================================================================
