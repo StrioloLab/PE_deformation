@@ -1,0 +1,1 @@
+The folder contains three main types of files: the LAMMPS input script [Input.in], initial-structure data files for C1000, C500 and C100 systems [Config.data file], notes/instructions [system_notes_.txt]
